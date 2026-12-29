@@ -336,7 +336,7 @@
     totalBlooms += combo;
     if (mode === "arcade") {
       harmony = Math.min(100, harmony + combo * 3.5);
-      const threadGain = caught.reduce((sum, b) => sum + (b.type === "dew" ? 14 : 6), 0);
+      const threadGain = caught.reduce((sum, b) => sum + (b.type === "dew" ? 11 : 5), 0);
       thread = Math.min(100, thread + threadGain);
     }
 
@@ -360,7 +360,7 @@
     bobbin.dashTimer = 0.18;
     bobbin.dashCooldown = 0.45;
     if (mode === "arcade") {
-      thread = Math.max(0, thread - 6);
+      thread = Math.max(0, thread - 8);
       updateHUD();
       if (thread <= 0) {
         endGame("Your silk thread spool ran out.");
@@ -586,7 +586,7 @@
       bobbin.angle += diff * Math.min(1, dt * 14);
       bobbin.spinPhase += speedMag * dt * 0.08;
       if (mode === "arcade") {
-        thread = Math.max(0, thread - speedMag * dt * 0.012);
+        thread = Math.max(0, thread - speedMag * dt * 0.016);
         updateHUD();
         if (thread <= 0) {
           endGame("Your silk thread spool ran out.");
@@ -625,7 +625,7 @@
       if (seamNodes.every((n) => n.stitched)) {
         const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
         score += 100;
-        thread = Math.min(100, thread + 25);
+        thread = Math.min(100, thread + 18);
         if (mode === "arcade") harmony = Math.min(100, harmony + 15);
         addFloatingText(width * 0.5, height * 0.25, `${tpl.name} Complete! +100`, "#d49b38");
         patternIndex = (patternIndex + 1) % SEAM_TEMPLATES.length;
@@ -643,7 +643,7 @@
 
     if (mode === "arcade") {
       blightSpawnTimer += dt;
-      const blightInterval = Math.max(1.8, 4.2 - elapsed * 0.025);
+      const blightInterval = Math.max(1.3, 3.4 - elapsed * 0.03);
       const maxBlights = seasonIndex >= 2 ? 8 : 6;
       if (blightSpawnTimer >= blightInterval && blights.length < maxBlights) {
         blightSpawnTimer = 0;
