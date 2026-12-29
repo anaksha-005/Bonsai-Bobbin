@@ -464,13 +464,15 @@
     bobbin.x = Math.max(24, Math.min(width - 24, bobbin.x + bobbin.vx * dt));
     bobbin.y = Math.max(60, Math.min(height - 24, bobbin.y + bobbin.vy * dt));
 
-    // Rebound off angled bumper walls
+    // Rebound bobbin & thread off angled bumper walls
     for (const b of bumpers) {
       if (b.hitTimer > 0) b.hitTimer = Math.max(0, b.hitTimer - dt);
       const dx = b.x2 - b.x1;
       const dy = b.y2 - b.y1;
       const lenSq = dx * dx + dy * dy;
       if (lenSq === 0) continue;
+
+      // Bobbin vs bumper
       const t = Math.max(0, Math.min(1, ((bobbin.x - b.x1) * dx + (bobbin.y - b.y1) * dy) / lenSq));
       const px = b.x1 + t * dx;
       const py = b.y1 + t * dy;
@@ -487,6 +489,47 @@
           bobbin.vx -= 2 * dot * nx;
           bobbin.vy -= 2 * dot * ny;
           b.hitTimer = 0.25;
+        }
+      }
+
+      // Thread points vs bumper
+      for (let i = 0; i < trail.length - 1; i++) {
+        const pt = trail[i];
+        const tt = Math.max(0, Math.min(1, ((pt.x - b.x1) * dx + (pt.y - b.y1) * dy) / lenSq));
+        const qx = b.x1 + tt * dx;
+        const qy = b.y1 + tt * dy;
+        const tx = pt.x - qx;
+        const ty = pt.y - qy;
+        const tDist = Math.hypot(tx, ty);
+        if (tDist < 7 && tDist > 0.001) {
+          pt.x = qx + (tx / tDist) * 7;
+          pt.y = qy + (ty / tDist) * 7;
+        }
+      }
+    }
+
+    // Bobbin vs environmental objects (main pot/stand & companion pots)
+    const scale = Math.min(width, height) * 0.0012;
+    const deckY = height * 0.84;
+    const envCircles = [
+      { x: width * 0.5, y: height * 0.82 + 24 * scale, r: 95 * scale }, // Main pot & stand
+      { x: width * 0.16, y: deckY + 12 * scale, r: 38 * scale },        // Left celadon pot
+      { x: width * 0.84, y: deckY + 14 * scale, r: 30 * scale },        // Right terracotta pot
+    ];
+    for (const c of envCircles) {
+      const dx = bobbin.x - c.x;
+      const dy = bobbin.y - c.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = c.r + 14;
+      if (dist < minDist && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        bobbin.x = c.x + nx * minDist;
+        bobbin.y = c.y + ny * minDist;
+        const dot = bobbin.vx * nx + bobbin.vy * ny;
+        if (dot < 0) {
+          bobbin.vx -= 1.6 * dot * nx;
+          bobbin.vy -= 1.6 * dot * ny;
         }
       }
     }
