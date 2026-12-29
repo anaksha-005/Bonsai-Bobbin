@@ -146,6 +146,7 @@
   let particles = []; // {x, y, vx, vy, r, color, life, maxLife, rot, vrot}
   let floatingTexts = []; // {x, y, text, color, life}
   let branchTips = []; // Anchor points on the bonsai canopy
+  let bumpers = []; // {x1, y1, x2, y2, hitTimer}
 
   // --- Input ---
   const pointer = { x: 0, y: 0, active: false };
@@ -160,6 +161,20 @@
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     computeBranchTips();
+    computeBumpers();
+  }
+
+  function computeBumpers() {
+    const cx = width * 0.5;
+    const cy = height * 0.48;
+    const w = Math.min(width, 900) * 0.36;
+    const h = Math.min(height, 700) * 0.28;
+    bumpers = [
+      { x1: cx - w, y1: cy - h * 0.4, x2: cx - w * 0.65, y2: cy - h * 0.95, hitTimer: 0 },
+      { x1: cx + w * 0.65, y1: cy - h * 0.95, x2: cx + w, y2: cy - h * 0.4, hitTimer: 0 },
+      { x1: cx - w * 1.05, y1: cy + h * 0.35, x2: cx - w * 0.7, y2: cy + h * 0.85, hitTimer: 0 },
+      { x1: cx + w * 0.7, y1: cy + h * 0.85, x2: cx + w * 1.05, y2: cy + h * 0.35, hitTimer: 0 },
+    ];
   }
 
   function computeBranchTips() {
@@ -448,6 +463,33 @@
 
     bobbin.x = Math.max(24, Math.min(width - 24, bobbin.x + bobbin.vx * dt));
     bobbin.y = Math.max(60, Math.min(height - 24, bobbin.y + bobbin.vy * dt));
+
+    // Rebound off angled bumper walls
+    for (const b of bumpers) {
+      if (b.hitTimer > 0) b.hitTimer = Math.max(0, b.hitTimer - dt);
+      const dx = b.x2 - b.x1;
+      const dy = b.y2 - b.y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) continue;
+      const t = Math.max(0, Math.min(1, ((bobbin.x - b.x1) * dx + (bobbin.y - b.y1) * dy) / lenSq));
+      const px = b.x1 + t * dx;
+      const py = b.y1 + t * dy;
+      const distX = bobbin.x - px;
+      const distY = bobbin.y - py;
+      const dist = Math.hypot(distX, distY);
+      if (dist < 16 && dist > 0.001) {
+        const nx = distX / dist;
+        const ny = distY / dist;
+        bobbin.x = px + nx * 16;
+        bobbin.y = py + ny * 16;
+        const dot = bobbin.vx * nx + bobbin.vy * ny;
+        if (dot < 0) {
+          bobbin.vx -= 2 * dot * nx;
+          bobbin.vy -= 2 * dot * ny;
+          b.hitTimer = 0.25;
+        }
+      }
+    }
     const speedMag = Math.hypot(bobbin.vx, bobbin.vy);
     if (speedMag > 15) {
       const targetAngle = Math.atan2(bobbin.vy, bobbin.vx);
@@ -888,11 +930,33 @@
     ctx.restore();
   }
 
+  function drawBumpers() {
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const b of bumpers) {
+      ctx.strokeStyle = b.hitTimer > 0 ? "#ffd166" : "#6f4e37";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = b.hitTimer > 0 ? "#fff3b0" : "#9c7352";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, width, height);
     drawTerraceBackground();
     drawCompanionTrees();
     drawBonsai();
+    drawBumpers();
     drawEntities();
     if (state === "playing" || state === "paused") {
       drawSilkAndBobbin();
