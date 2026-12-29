@@ -130,6 +130,8 @@
     vx: 0,
     vy: 0,
     angle: 0,
+    spinPhase: 0,
+    scalePulse: 0,
     dashTimer: 0,
     dashCooldown: 0,
   };
@@ -429,9 +431,16 @@
 
     bobbin.x = Math.max(24, Math.min(width - 24, bobbin.x + bobbin.vx * dt));
     bobbin.y = Math.max(60, Math.min(height - 24, bobbin.y + bobbin.vy * dt));
-    if (Math.hypot(bobbin.vx, bobbin.vy) > 15) {
-      bobbin.angle = Math.atan2(bobbin.vy, bobbin.vx);
+    const speedMag = Math.hypot(bobbin.vx, bobbin.vy);
+    if (speedMag > 15) {
+      const targetAngle = Math.atan2(bobbin.vy, bobbin.vx);
+      let diff = targetAngle - bobbin.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      bobbin.angle += diff * Math.min(1, dt * 14);
+      bobbin.spinPhase += speedMag * dt * 0.08;
     }
+    bobbin.scalePulse += dt * 4;
 
     if (bobbin.dashTimer > 0) bobbin.dashTimer -= dt;
     if (bobbin.dashCooldown > 0) bobbin.dashCooldown -= dt;
@@ -771,18 +780,48 @@
     }
 
     // Wooden Bobbin
+    const breathe = 1 + Math.sin(bobbin.scalePulse) * 0.04 + (bobbin.dashTimer > 0 ? 0.14 : 0);
     ctx.save();
     ctx.translate(bobbin.x, bobbin.y);
-    ctx.rotate(bobbin.angle);
 
-    // Silk core
+    // Soft shadow
+    ctx.fillStyle = "rgba(44, 38, 35, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(2, 6, 13 * breathe, 9 * breathe, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(bobbin.angle);
+    ctx.scale(breathe, breathe);
+
+    // Silk core with animated wound thread lines
     ctx.fillStyle = season.silk;
     ctx.fillRect(-8, -7, 16, 14);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 1.2;
+    const offset = bobbin.spinPhase % 4;
+    for (let sx = -6 + offset; sx <= 6; sx += 4) {
+      ctx.beginPath();
+      ctx.moveTo(sx, -7);
+      ctx.lineTo(sx, 7);
+      ctx.stroke();
+    }
 
     // Wooden flanges
     ctx.fillStyle = "#8d5b3e";
     ctx.fillRect(-11, -10, 4, 20);
     ctx.fillRect(7, -10, 4, 20);
+    ctx.fillStyle = "#b57c59";
+    ctx.fillRect(-11, -10, 2, 20);
+    ctx.fillRect(7, -10, 2, 20);
+
+    // Brass pruning tip
+    ctx.fillStyle = "#d49b38";
+    ctx.beginPath();
+    ctx.moveTo(11, -3);
+    ctx.lineTo(17, 0);
+    ctx.lineTo(11, 3);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
   }
