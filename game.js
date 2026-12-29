@@ -9,6 +9,7 @@
   const scoreVal = document.getElementById("score-val");
   const seasonVal = document.getElementById("season-val");
   const seasonPill = document.getElementById("season-pill");
+  const patternVal = document.getElementById("pattern-val");
   const harmonyWrap = document.getElementById("harmony-wrap");
   const harmonyFill = document.getElementById("harmony-fill");
   const threadWrap = document.getElementById("thread-wrap");
@@ -148,6 +149,16 @@
   let branchTips = []; // Anchor points on the bonsai canopy
   let bumpers = []; // {x1, y1, x2, y2, hitTimer}
 
+  // --- Seam Patterns ---
+  const SEAM_TEMPLATES = [
+    { name: "Running Stitch", pts: [[-0.22, -0.05], [0, -0.14], [0.22, -0.05]] },
+    { name: "Sakura Triangle", pts: [[0, -0.22], [-0.2, 0.04], [0.2, 0.04]] },
+    { name: "Bonsai Diamond", pts: [[0, -0.24], [0.22, -0.06], [0, 0.1], [-0.22, -0.06]] },
+    { name: "Zen Crown", pts: [[-0.24, 0.02], [-0.12, -0.18], [0.12, -0.18], [0.24, 0.02], [0, 0.12]] },
+  ];
+  let patternIndex = 0;
+  let seamNodes = []; // {x, y, stitched}
+
   // --- Input ---
   const pointer = { x: 0, y: 0, active: false };
   const keys = new Set();
@@ -162,6 +173,19 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     computeBranchTips();
     computeBumpers();
+    if (seamNodes.length > 0) buildSeamPattern(patternIndex, true);
+  }
+
+  function buildSeamPattern(idx, preserveProgress = false) {
+    const tpl = SEAM_TEMPLATES[idx % SEAM_TEMPLATES.length];
+    const cx = width * 0.5;
+    const cy = height * 0.46;
+    const prevStitched = preserveProgress ? seamNodes.map((n) => n.stitched) : [];
+    seamNodes = tpl.pts.map(([ox, oy], i) => ({
+      x: cx + ox * Math.min(width, 900),
+      y: cy + oy * Math.min(height, 700),
+      stitched: prevStitched[i] || false,
+    }));
   }
 
   function computeBumpers() {
@@ -384,6 +408,8 @@
     floatingTexts = [];
 
     for (let i = 0; i < 7; i++) spawnBud();
+    patternIndex = 0;
+    buildSeamPattern(patternIndex);
 
     titleOverlay.classList.add("hidden");
     pauseOverlay.classList.add("hidden");
@@ -415,6 +441,9 @@
   function updateHUD() {
     scoreVal.textContent = String(score);
     seasonVal.textContent = SEASONS[seasonIndex].name;
+    const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
+    const doneCount = seamNodes.filter((n) => n.stitched).length;
+    patternVal.textContent = `${tpl.name} ${doneCount}/${seamNodes.length}`;
     harmonyFill.style.width = `${Math.max(0, Math.min(100, harmony))}%`;
     threadFill.style.width = `${Math.max(0, Math.min(100, thread))}%`;
   }
@@ -570,6 +599,24 @@
       trail.push({ x: bobbin.x, y: bobbin.y });
       if (trail.length > 75) trail.shift();
       checkSilkLoop();
+    }
+
+    // Check seam pattern progress
+    const nextNode = seamNodes.find((n) => !n.stitched);
+    if (nextNode && Math.hypot(bobbin.x - nextNode.x, bobbin.y - nextNode.y) < 26) {
+      nextNode.stitched = true;
+      AudioEngine.playChime(2);
+      spawnParticles(nextNode.x, nextNode.y, "#ffd166", 8);
+      if (seamNodes.every((n) => n.stitched)) {
+        const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
+        score += 100;
+        thread = Math.min(100, thread + 25);
+        if (mode === "arcade") harmony = Math.min(100, harmony + 15);
+        addFloatingText(width * 0.5, height * 0.25, `${tpl.name} Complete! +100`, "#d49b38");
+        patternIndex = (patternIndex + 1) % SEAM_TEMPLATES.length;
+        buildSeamPattern(patternIndex);
+      }
+      updateHUD();
     }
 
     // Spawning
@@ -994,12 +1041,49 @@
     ctx.restore();
   }
 
+  function drawSeamPattern() {
+    if (seamNodes.length === 0) return;
+    ctx.save();
+    // Guide dashed line
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = "rgba(212, 155, 56, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    seamNodes.forEach((n, i) => (i === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Stitched solid gold line
+    const stitchedPts = seamNodes.filter((n) => n.stitched);
+    if (stitchedPts.length > 1) {
+      ctx.strokeStyle = "#d49b38";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      stitchedPts.forEach((n, i) => (i === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y)));
+      ctx.stroke();
+    }
+
+    // Stitch nodes
+    const nextIdx = seamNodes.findIndex((n) => !n.stitched);
+    seamNodes.forEach((n, i) => {
+      ctx.fillStyle = n.stitched ? "#d49b38" : i === nextIdx ? "#d95d67" : "rgba(255,255,255,0.75)";
+      ctx.strokeStyle = "#3b2f2a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, i === nextIdx ? 9 : 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, width, height);
     drawTerraceBackground();
     drawCompanionTrees();
     drawBonsai();
     drawBumpers();
+    if (state === "playing" || state === "paused") drawSeamPattern();
     drawEntities();
     if (state === "playing" || state === "paused") {
       drawSilkAndBobbin();
