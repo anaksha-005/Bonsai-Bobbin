@@ -657,6 +657,33 @@
     for (const bl of blights) {
       bl.pulse += dt * 4.5;
       bl.age += dt;
+      // Overgrow slowly up to max radius
+      bl.r = Math.min(26, 14 + bl.age * 0.8);
+
+      // Interfere with bobbin movement (unless snip-dashing)
+      if (bobbin.dashTimer <= 0) {
+        const dx = bobbin.x - bl.x;
+        const dy = bobbin.y - bl.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = bl.r + 12;
+        if (dist < minDist && dist > 0.001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          bobbin.x = bl.x + nx * minDist;
+          bobbin.y = bl.y + ny * minDist;
+          bobbin.vx = nx * 180;
+          bobbin.vy = ny * 180;
+        }
+      }
+
+      // Interfere with thread path: snag and sever older tail
+      for (let i = trail.length - 2; i >= 0; i--) {
+        const pt = trail[i];
+        if (Math.hypot(pt.x - bl.x, pt.y - bl.y) < bl.r + 4) {
+          trail = trail.slice(i + 1);
+          break;
+        }
+      }
     }
 
     // Particles
