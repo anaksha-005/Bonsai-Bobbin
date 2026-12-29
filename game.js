@@ -137,6 +137,7 @@
   };
 
   let trail = []; // {x, y}
+  const wind = { x: 18, y: -4 };
   let buds = []; // {x, y, r, pulse, type: 'bud'|'dew', age}
   let blights = []; // {x, y, r, pulse, age}
   let particles = []; // {x, y, vx, vy, r, color, life, maxLife, rot, vrot}
@@ -445,6 +446,15 @@
     if (bobbin.dashTimer > 0) bobbin.dashTimer -= dt;
     if (bobbin.dashCooldown > 0) bobbin.dashCooldown -= dt;
 
+    // Wind-driven silk thread
+    wind.x = Math.sin(elapsed * 0.7) * 22 + Math.cos(elapsed * 1.9) * 8;
+    wind.y = Math.cos(elapsed * 0.9) * 6 - 3;
+    for (let i = 0; i < trail.length - 1; i++) {
+      const ageFactor = 1 - i / trail.length;
+      trail[i].x += wind.x * ageFactor * dt;
+      trail[i].y += wind.y * ageFactor * dt;
+    }
+
     // Trail
     const last = trail[trail.length - 1];
     if (!last || Math.hypot(bobbin.x - last.x, bobbin.y - last.y) >= 10) {
@@ -750,7 +760,7 @@
   function drawSilkAndBobbin() {
     const season = SEASONS[seasonIndex];
 
-    // Silk trail
+    // Silk trail (wind-driven smooth curve)
     if (trail.length > 1) {
       ctx.save();
       ctx.strokeStyle = season.silk;
@@ -760,9 +770,13 @@
       ctx.globalAlpha = 0.85;
       ctx.beginPath();
       ctx.moveTo(trail[0].x, trail[0].y);
-      for (let i = 1; i < trail.length; i++) {
-        ctx.lineTo(trail[i].x, trail[i].y);
+      for (let i = 1; i < trail.length - 1; i++) {
+        const xc = (trail[i].x + trail[i + 1].x) * 0.5;
+        const yc = (trail[i].y + trail[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(trail[i].x, trail[i].y, xc, yc);
       }
+      const lastPt = trail[trail.length - 1];
+      ctx.lineTo(lastPt.x, lastPt.y);
       ctx.stroke();
       ctx.restore();
     }
