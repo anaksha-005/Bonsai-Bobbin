@@ -11,6 +11,8 @@
   const seasonPill = document.getElementById("season-pill");
   const harmonyWrap = document.getElementById("harmony-wrap");
   const harmonyFill = document.getElementById("harmony-fill");
+  const threadWrap = document.getElementById("thread-wrap");
+  const threadFill = document.getElementById("thread-fill");
   const muteBtn = document.getElementById("mute-btn");
   const pauseBtn = document.getElementById("pause-btn");
 
@@ -119,6 +121,7 @@
   let bestScore = loadBestScore();
   let totalBlooms = 0;
   let harmony = 100;
+  let thread = 100;
   let elapsed = 0;
   let seasonIndex = 0;
   let selectedStartSeason = 0;
@@ -282,6 +285,8 @@
     totalBlooms += combo;
     if (mode === "arcade") {
       harmony = Math.min(100, harmony + combo * 3.5);
+      const threadGain = caught.reduce((sum, b) => sum + (b.type === "dew" ? 14 : 6), 0);
+      thread = Math.min(100, thread + threadGain);
     }
 
     AudioEngine.playChime(combo);
@@ -303,6 +308,14 @@
     if (state !== "playing" || bobbin.dashCooldown > 0) return;
     bobbin.dashTimer = 0.18;
     bobbin.dashCooldown = 0.45;
+    if (mode === "arcade") {
+      thread = Math.max(0, thread - 6);
+      updateHUD();
+      if (thread <= 0) {
+        endGame("Your silk thread spool ran out.");
+        return;
+      }
+    }
     AudioEngine.playSnip();
 
     // Cut nearby blights
@@ -335,6 +348,7 @@
     score = 0;
     totalBlooms = 0;
     harmony = 100;
+    thread = 100;
     elapsed = 0;
     seasonIndex = selectedStartSeason;
 
@@ -362,6 +376,7 @@
     hud.classList.remove("hidden");
 
     harmonyWrap.style.display = mode === "zen" ? "none" : "flex";
+    threadWrap.style.display = mode === "zen" ? "none" : "flex";
     seasonPill.style.display = mode === "zen" ? "none" : "flex";
     updateHUD();
   }
@@ -386,6 +401,7 @@
     scoreVal.textContent = String(score);
     seasonVal.textContent = SEASONS[seasonIndex].name;
     harmonyFill.style.width = `${Math.max(0, Math.min(100, harmony))}%`;
+    threadFill.style.width = `${Math.max(0, Math.min(100, thread))}%`;
   }
 
   // --- Update Loop ---
@@ -440,6 +456,14 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       bobbin.angle += diff * Math.min(1, dt * 14);
       bobbin.spinPhase += speedMag * dt * 0.08;
+      if (mode === "arcade") {
+        thread = Math.max(0, thread - speedMag * dt * 0.012);
+        updateHUD();
+        if (thread <= 0) {
+          endGame("Your silk thread spool ran out.");
+          return;
+        }
+      }
     }
     bobbin.scalePulse += dt * 4;
 

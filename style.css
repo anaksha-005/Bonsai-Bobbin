@@ -118,6 +118,14 @@ body {
   transition: width 0.2s ease;
 }
 
+.thread-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #e56b6f, #ffd166);
+  border-radius: 999px;
+  transition: width 0.15s ease;
+}
+
 .icon-btn {
   width: 38px;
   height: 38px;
