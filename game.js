@@ -196,9 +196,13 @@
     bumpers = [
       { x1: cx - w, y1: cy - h * 0.4, x2: cx - w * 0.65, y2: cy - h * 0.95, hitTimer: 0 },
       { x1: cx + w * 0.65, y1: cy - h * 0.95, x2: cx + w, y2: cy - h * 0.4, hitTimer: 0 },
-      { x1: cx - w * 1.05, y1: cy + h * 0.35, x2: cx - w * 0.7, y2: cy + h * 0.85, hitTimer: 0 },
-      { x1: cx + w * 0.7, y1: cy + h * 0.85, x2: cx + w * 1.05, y2: cy + h * 0.35, hitTimer: 0 },
     ];
+    if (seasonIndex > 0) {
+      bumpers.push(
+        { x1: cx - w * 1.05, y1: cy + h * 0.35, x2: cx - w * 0.7, y2: cy + h * 0.85, hitTimer: 0 },
+        { x1: cx + w * 0.7, y1: cy + h * 0.85, x2: cx + w * 1.05, y2: cy + h * 0.35, hitTimer: 0 }
+      );
+    }
   }
 
   function computeBranchTips() {
@@ -1045,9 +1049,9 @@
     if (seamNodes.length === 0) return;
     ctx.save();
     // Guide dashed line
-    ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = "rgba(212, 155, 56, 0.45)";
-    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = "rgba(212, 155, 56, 0.75)";
+    ctx.lineWidth = 3;
     ctx.beginPath();
     seamNodes.forEach((n, i) => (i === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y)));
     ctx.stroke();
@@ -1065,14 +1069,26 @@
 
     // Stitch nodes
     const nextIdx = seamNodes.findIndex((n) => !n.stitched);
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     seamNodes.forEach((n, i) => {
-      ctx.fillStyle = n.stitched ? "#d49b38" : i === nextIdx ? "#d95d67" : "rgba(255,255,255,0.75)";
+      if (i === nextIdx) {
+        ctx.fillStyle = "rgba(217, 93, 103, 0.22)";
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 17, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = n.stitched ? "#d49b38" : i === nextIdx ? "#d95d67" : "rgba(255,255,255,0.9)";
       ctx.strokeStyle = "#3b2f2a";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, i === nextIdx ? 9 : 6.5, 0, Math.PI * 2);
+      ctx.arc(n.x, n.y, i === nextIdx ? 11 : 8.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      ctx.fillStyle = n.stitched || i === nextIdx ? "#fff" : "#3b2f2a";
+      ctx.fillText(String(i + 1), n.x, n.y + 0.5);
     });
     ctx.restore();
   }
