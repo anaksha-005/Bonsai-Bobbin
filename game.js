@@ -164,6 +164,7 @@
     { name: "Terrace Weave", pts: [[-0.26, -0.14], [-0.12, 0.08], [0, -0.2], [0.12, 0.08], [0.26, -0.14], [0.18, 0.14], [-0.18, 0.14]] },
   ];
   let patternIndex = 0;
+  let patternsCompletedInLevel = 0;
   let seamCombo = 0;
   let seamNodes = []; // {x, y, stitched}
 
@@ -437,6 +438,7 @@
       for (let i = 0; i < 2; i++) spawnBlight();
     }
     patternIndex = seasonIndex >= 2 ? 4 : 0;
+    patternsCompletedInLevel = 0;
     seamCombo = 0;
     buildSeamPattern(patternIndex);
 
@@ -475,7 +477,8 @@
     seasonVal.textContent = SEASONS[seasonIndex].name;
     const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
     const doneCount = seamNodes.filter((n) => n.stitched).length;
-    patternVal.textContent = `${tpl.name} ${doneCount}/${seamNodes.length}`;
+    const levelTarget = seasonIndex >= 2 ? 6 : 4;
+    patternVal.textContent = `${tpl.name} ${doneCount}/${seamNodes.length} (${patternsCompletedInLevel}/${levelTarget})`;
     const arrows = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
     const dirIdx = Math.round(((wind.angle % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 4)) % 8;
     const label = wind.strength < 20 ? "Calm" : wind.strength < 30 ? "Breeze" : "Gust";
@@ -670,6 +673,7 @@
       if (seamNodes.every((n) => n.stitched)) {
         const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
         seamCombo += 1;
+        patternsCompletedInLevel += 1;
         const seamBonus = 100 * seamCombo;
         score += seamBonus;
         thread = Math.min(100, thread + 30);
@@ -686,9 +690,10 @@
         if (achievements[seamCombo]) {
           addFloatingText(width * 0.5, height * 0.19, `Achievement: ${achievements[seamCombo]}!`, "#d95d67");
         }
-        if (mode === "arcade" && seasonIndex < 2 && patternIndex + 1 >= 4) {
+        if (mode === "arcade" && seasonIndex < 2 && patternsCompletedInLevel >= 4) {
           seasonIndex = 2;
-          patternIndex = 4;
+          patternsCompletedInLevel = 0;
+          patternIndex = 0;
           computeBumpers();
           buildSeamPattern(patternIndex);
           thread = Math.min(100, thread + 35);
@@ -697,8 +702,8 @@
           updateHUD();
           return;
         }
-        if (mode === "arcade" && patternIndex + 1 >= SEAM_TEMPLATES.length) {
-          endGame("All levels mastered before your spool ran dry!", true);
+        if (mode === "arcade" && seasonIndex >= 2 && patternsCompletedInLevel >= 6) {
+          endGame("All 6 patterns in Level 2 mastered before your spool ran dry!", true);
           return;
         }
         patternIndex = (patternIndex + 1) % SEAM_TEMPLATES.length;
