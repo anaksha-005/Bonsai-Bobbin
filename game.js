@@ -11,6 +11,7 @@
   const seasonVal = document.getElementById("season-val");
   const seasonPill = document.getElementById("season-pill");
   const patternVal = document.getElementById("pattern-val");
+  const windVal = document.getElementById("wind-val");
   const harmonyWrap = document.getElementById("harmony-wrap");
   const harmonyFill = document.getElementById("harmony-fill");
   const threadWrap = document.getElementById("thread-wrap");
@@ -143,7 +144,8 @@
   };
 
   let trail = []; // {x, y}
-  const wind = { x: 18, y: -4 };
+  const wind = { x: 18, y: -4, angle: 0, strength: 18, targetAngle: 0, targetStrength: 18, timer: 4 };
+  let windStreaks = []; // {x, y, len, alpha}
   let buds = []; // {x, y, r, pulse, type: 'bud'|'dew', age}
   let blights = []; // {x, y, r, pulse, age}
   let particles = []; // {x, y, vx, vy, r, color, life, maxLife, rot, vrot}
@@ -417,6 +419,12 @@
     pointer.y = bobbin.y;
 
     trail = [{ x: bobbin.x, y: bobbin.y }];
+    windStreaks = Array.from({ length: 10 }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height * 0.78,
+      len: 28 + Math.random() * 36,
+      alpha: 0.12 + Math.random() * 0.16,
+    }));
     buds = [];
     blights = [];
     particles = [];
@@ -465,6 +473,10 @@
     const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
     const doneCount = seamNodes.filter((n) => n.stitched).length;
     patternVal.textContent = `${tpl.name} ${doneCount}/${seamNodes.length}`;
+    const arrows = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
+    const dirIdx = Math.round(((wind.angle % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 4)) % 8;
+    const label = wind.strength < 20 ? "Calm" : wind.strength < 30 ? "Breeze" : "Gust";
+    windVal.textContent = `${arrows[dirIdx]} ${label}`;
     harmonyFill.style.width = `${Math.max(0, Math.min(100, harmony))}%`;
     threadFill.style.width = `${Math.max(0, Math.min(100, thread))}%`;
   }
@@ -605,9 +617,27 @@
     if (bobbin.dashTimer > 0) bobbin.dashTimer -= dt;
     if (bobbin.dashCooldown > 0) bobbin.dashCooldown -= dt;
 
-    // Wind-driven silk thread
-    wind.x = Math.sin(elapsed * 0.7) * 22 + Math.cos(elapsed * 1.9) * 8;
-    wind.y = Math.cos(elapsed * 0.9) * 6 - 3;
+    // Wind-driven silk thread with changing direction & strength
+    wind.timer -= dt;
+    if (wind.timer <= 0) {
+      wind.timer = 4 + Math.random() * 4;
+      wind.targetAngle = (Math.random() - 0.5) * Math.PI * 1.4;
+      wind.targetStrength = 12 + Math.random() * 28;
+    }
+    wind.angle += (wind.targetAngle - wind.angle) * Math.min(1, dt * 1.2);
+    wind.strength += (wind.targetStrength - wind.strength) * Math.min(1, dt * 1.2);
+    wind.x = Math.cos(wind.angle) * wind.strength;
+    wind.y = Math.sin(wind.angle) * wind.strength * 0.55;
+
+    for (const ws of windStreaks) {
+      ws.x += wind.x * 2.4 * dt;
+      ws.y += wind.y * 2.4 * dt;
+      if (ws.x > width + 60) ws.x = -60;
+      if (ws.x < -60) ws.x = width + 60;
+      if (ws.y > height * 0.8) ws.y = 20;
+      if (ws.y < 10) ws.y = height * 0.78;
+    }
+
     for (let i = 0; i < trail.length - 1; i++) {
       const ageFactor = 1 - i / trail.length;
       trail[i].x += wind.x * ageFactor * dt;
@@ -1145,6 +1175,18 @@
   function render() {
     ctx.clearRect(0, 0, width, height);
     drawTerraceBackground();
+    // Visual wind streaks
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const ws of windStreaks) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${ws.alpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ws.x, ws.y);
+      ctx.lineTo(ws.x + Math.cos(wind.angle) * ws.len, ws.y + Math.sin(wind.angle) * ws.len * 0.55);
+      ctx.stroke();
+    }
+    ctx.restore();
     drawCompanionTrees();
     drawBonsai();
     drawBumpers();
