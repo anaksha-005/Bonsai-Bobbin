@@ -493,7 +493,13 @@
 
     elapsed += dt;
     if (mode === "arcade") {
-      seasonIndex = (selectedStartSeason + Math.floor(elapsed / 25)) % SEASONS.length;
+      const nextSeason = (selectedStartSeason + Math.floor(elapsed / 25)) % SEASONS.length;
+      if (nextSeason !== seasonIndex) {
+        seasonIndex = nextSeason;
+        computeBumpers();
+        addFloatingText(width * 0.5, height * 0.18, `${SEASONS[seasonIndex].name} Arrives!`, "#5a8f69");
+        updateHUD();
+      }
     }
 
     // Movement
