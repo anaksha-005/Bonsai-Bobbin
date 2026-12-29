@@ -341,8 +341,8 @@
     score += pts;
     totalBlooms += combo;
     if (mode === "arcade") {
-      harmony = Math.min(100, harmony + combo * 3.5);
-      const threadGain = caught.reduce((sum, b) => sum + (b.type === "dew" ? 11 : 5), 0);
+      harmony = Math.min(100, harmony + combo * 4.5);
+      const threadGain = caught.reduce((sum, b) => sum + (b.type === "dew" ? 16 : 8), 0);
       thread = Math.min(100, thread + threadGain);
     }
 
@@ -366,7 +366,7 @@
     bobbin.dashTimer = 0.18;
     bobbin.dashCooldown = 0.45;
     if (mode === "arcade") {
-      thread = Math.max(0, thread - 8);
+      thread = Math.max(0, thread - 4);
       updateHUD();
       if (thread <= 0) {
         endGame("Your silk thread spool ran out.");
@@ -434,7 +434,7 @@
 
     for (let i = 0; i < 7; i++) spawnBud();
     if (mode === "arcade" && seasonIndex >= 2) {
-      for (let i = 0; i < 3; i++) spawnBlight();
+      for (let i = 0; i < 2; i++) spawnBlight();
     }
     patternIndex = seasonIndex >= 2 ? 4 : 0;
     seamCombo = 0;
@@ -613,7 +613,7 @@
       bobbin.angle += diff * Math.min(1, dt * 14);
       bobbin.spinPhase += speedMag * dt * 0.08;
       if (mode === "arcade") {
-        thread = Math.max(0, thread - speedMag * dt * 0.016);
+        thread = Math.max(0, thread - speedMag * dt * 0.008);
         updateHUD();
         if (thread <= 0) {
           endGame("Your silk thread spool ran out.");
@@ -663,7 +663,7 @@
 
     // Check seam pattern progress
     const nextNode = seamNodes.find((n) => !n.stitched);
-    if (nextNode && Math.hypot(bobbin.x - nextNode.x, bobbin.y - nextNode.y) < 26) {
+    if (nextNode && Math.hypot(bobbin.x - nextNode.x, bobbin.y - nextNode.y) < 34) {
       nextNode.stitched = true;
       AudioEngine.playChime(2);
       spawnParticles(nextNode.x, nextNode.y, "#ffd166", 8);
@@ -672,7 +672,7 @@
         seamCombo += 1;
         const seamBonus = 100 * seamCombo;
         score += seamBonus;
-        thread = Math.min(100, thread + 18);
+        thread = Math.min(100, thread + 30);
         if (mode === "arcade") harmony = Math.min(100, harmony + 15);
         AudioEngine.playChime(Math.min(4, seamCombo + 1));
         spawnParticles(width * 0.5, height * 0.35, "#ffd166", 18);
@@ -705,8 +705,8 @@
 
     if (mode === "arcade") {
       blightSpawnTimer += dt;
-      const blightInterval = Math.max(1.3, 3.4 - elapsed * 0.03);
-      const maxBlights = seasonIndex >= 2 ? 8 : 6;
+      const blightInterval = Math.max(2.2, 5.0 - elapsed * 0.02);
+      const maxBlights = seasonIndex >= 2 ? 5 : 3;
       if (blightSpawnTimer >= blightInterval && blights.length < maxBlights) {
         blightSpawnTimer = 0;
         spawnBlight();
@@ -714,7 +714,7 @@
 
       // Blight drains harmony
       if (blights.length > 0) {
-        harmony -= blights.length * 2.1 * dt;
+        harmony -= blights.length * 1.1 * dt;
         updateHUD();
         if (harmony <= 0) {
           harmony = 0;
