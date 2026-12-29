@@ -155,6 +155,8 @@
     { name: "Sakura Triangle", pts: [[0, -0.22], [-0.2, 0.04], [0.2, 0.04]] },
     { name: "Bonsai Diamond", pts: [[0, -0.24], [0.22, -0.06], [0, 0.1], [-0.22, -0.06]] },
     { name: "Zen Crown", pts: [[-0.24, 0.02], [-0.12, -0.18], [0.12, -0.18], [0.24, 0.02], [0, 0.12]] },
+    { name: "Lotus Star", pts: [[0, -0.26], [0.22, -0.12], [0.16, 0.1], [-0.16, 0.1], [-0.22, -0.12], [0, -0.02]] },
+    { name: "Terrace Weave", pts: [[-0.26, -0.14], [-0.12, 0.08], [0, -0.2], [0.12, 0.08], [0.26, -0.14], [0.18, 0.14], [-0.18, 0.14]] },
   ];
   let patternIndex = 0;
   let seamNodes = []; // {x, y, stitched}
@@ -201,6 +203,12 @@
       bumpers.push(
         { x1: cx - w * 1.05, y1: cy + h * 0.35, x2: cx - w * 0.7, y2: cy + h * 0.85, hitTimer: 0 },
         { x1: cx + w * 0.7, y1: cy + h * 0.85, x2: cx + w * 1.05, y2: cy + h * 0.35, hitTimer: 0 }
+      );
+    }
+    if (seasonIndex >= 2) {
+      bumpers.push(
+        { x1: cx - w * 0.35, y1: cy - h * 0.25, x2: cx - w * 0.1, y2: cy - h * 0.55, hitTimer: 0 },
+        { x1: cx + w * 0.1, y1: cy - h * 0.55, x2: cx + w * 0.35, y2: cy - h * 0.25, hitTimer: 0 }
       );
     }
   }
@@ -412,7 +420,10 @@
     floatingTexts = [];
 
     for (let i = 0; i < 7; i++) spawnBud();
-    patternIndex = 0;
+    if (mode === "arcade" && seasonIndex >= 2) {
+      for (let i = 0; i < 3; i++) spawnBlight();
+    }
+    patternIndex = seasonIndex >= 2 ? 4 : 0;
     buildSeamPattern(patternIndex);
 
     titleOverlay.classList.add("hidden");
@@ -633,7 +644,8 @@
     if (mode === "arcade") {
       blightSpawnTimer += dt;
       const blightInterval = Math.max(1.8, 4.2 - elapsed * 0.025);
-      if (blightSpawnTimer >= blightInterval && blights.length < 6) {
+      const maxBlights = seasonIndex >= 2 ? 8 : 6;
+      if (blightSpawnTimer >= blightInterval && blights.length < maxBlights) {
         blightSpawnTimer = 0;
         spawnBlight();
       }
