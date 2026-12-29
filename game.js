@@ -1,0 +1,903 @@
+(() => {
+  "use strict";
+
+  // --- DOM Elements ---
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const hud = document.getElementById("hud");
+  const scoreVal = document.getElementById("score-val");
+  const seasonVal = document.getElementById("season-val");
+  const seasonPill = document.getElementById("season-pill");
+  const harmonyWrap = document.getElementById("harmony-wrap");
+  const harmonyFill = document.getElementById("harmony-fill");
+  const muteBtn = document.getElementById("mute-btn");
+  const pauseBtn = document.getElementById("pause-btn");
+
+  const titleOverlay = document.getElementById("title-overlay");
+  const pauseOverlay = document.getElementById("pause-overlay");
+  const gameoverOverlay = document.getElementById("gameover-overlay");
+
+  const startArcadeBtn = document.getElementById("start-arcade-btn");
+  const startZenBtn = document.getElementById("start-zen-btn");
+  const resumeBtn = document.getElementById("resume-btn");
+  const restartBtn = document.getElementById("restart-btn");
+  const menuBtn = document.getElementById("menu-btn");
+  const playAgainBtn = document.getElementById("play-again-btn");
+  const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
+
+  const bestScoreDisplay = document.getElementById("best-score-display");
+  const finalScoreEl = document.getElementById("final-score");
+  const finalBestEl = document.getElementById("final-best");
+  const finalBloomsEl = document.getElementById("final-blooms");
+  const gameoverReasonEl = document.getElementById("gameover-reason");
+
+  // --- Safe Storage ---
+  const STORAGE_KEY = "bonsai_bobbin_best_v1";
+  function loadBestScore() {
+    try {
+      return parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10) || 0;
+    } catch {
+      return 0;
+    }
+  }
+  function saveBestScore(val) {
+    try {
+      localStorage.setItem(STORAGE_KEY, String(val));
+    } catch {
+      // Ignore storage errors in restricted file:// contexts
+    }
+  }
+
+  // --- Web Audio Synthesizer (No external audio files) ---
+  const AudioEngine = {
+    ctx: null,
+    muted: false,
+    pentatonic: [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5],
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    playChime(combo = 1) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const notes = Math.min(combo, 4);
+      for (let i = 0; i < notes; i++) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const freq = this.pentatonic[(combo + i) % this.pentatonic.length];
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.055);
+        gain.gain.setValueAtTime(0.001, now + i * 0.055);
+        gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.055 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.45);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + i * 0.055);
+        osc.stop(now + i * 0.055 + 0.48);
+      }
+    },
+    playSnip() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(260, now + 0.09);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    },
+  };
+
+  // --- Seasons Palette ---
+  const SEASONS = [
+    { name: "Spring", foliage: "#73a87b", blossom: "#f48fb1", blossomCore: "#fce4ec", silk: "#e56b6f" },
+    { name: "Summer", foliage: "#4e8c63", blossom: "#ffd166", blossomCore: "#fff8e1", silk: "#4ea8de" },
+    { name: "Autumn", foliage: "#c86d44", blossom: "#f77f00", blossomCore: "#ffe8cc", silk: "#d95d67" },
+    { name: "Winter", foliage: "#7a939e", blossom: "#e0fbfc", blossomCore: "#ffffff", silk: "#9b72cf" },
+  ];
+
+  // --- Game State ---
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+
+  let mode = "arcade"; // "arcade" | "zen"
+  let state = "title"; // "title" | "playing" | "paused" | "gameover"
+  let score = 0;
+  let bestScore = loadBestScore();
+  let totalBlooms = 0;
+  let harmony = 100;
+  let elapsed = 0;
+  let seasonIndex = 0;
+
+  // --- Entities ---
+  const bobbin = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    angle: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+  };
+
+  let trail = []; // {x, y}
+  let buds = []; // {x, y, r, pulse, type: 'bud'|'dew', age}
+  let blights = []; // {x, y, r, pulse, age}
+  let particles = []; // {x, y, vx, vy, r, color, life, maxLife, rot, vrot}
+  let floatingTexts = []; // {x, y, text, color, life}
+  let branchTips = []; // Anchor points on the bonsai canopy
+
+  // --- Input ---
+  const pointer = { x: 0, y: 0, active: false };
+  const keys = new Set();
+
+  // --- Resize & Bonsai Layout ---
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    computeBranchTips();
+  }
+
+  function computeBranchTips() {
+    const cx = width * 0.5;
+    const baseY = height * 0.82;
+    const scale = Math.min(width, height) * 0.0012;
+    branchTips = [
+      { x: cx - 190 * scale, y: baseY - 250 * scale, r: 78 * scale },
+      { x: cx - 95 * scale, y: baseY - 350 * scale, r: 88 * scale },
+      { x: cx + 15 * scale, y: baseY - 390 * scale, r: 95 * scale },
+      { x: cx + 135 * scale, y: baseY - 320 * scale, r: 84 * scale },
+      { x: cx + 210 * scale, y: baseY - 230 * scale, r: 72 * scale },
+    ];
+  }
+
+  // --- Spawning ---
+  function randomCanopyPoint() {
+    const pad = branchTips[Math.floor(Math.random() * branchTips.length)];
+    const a = Math.random() * Math.PI * 2;
+    const dist = Math.sqrt(Math.random()) * pad.r * 0.95;
+    return {
+      x: Math.max(40, Math.min(width - 40, pad.x + Math.cos(a) * dist)),
+      y: Math.max(80, Math.min(height - 90, pad.y + Math.sin(a) * dist * 0.72)),
+    };
+  }
+
+  function spawnBud() {
+    const pt = randomCanopyPoint();
+    const isDew = Math.random() < 0.15;
+    buds.push({
+      x: pt.x,
+      y: pt.y,
+      r: isDew ? 10 : 12,
+      pulse: Math.random() * Math.PI * 2,
+      type: isDew ? "dew" : "bud",
+      age: 0,
+    });
+  }
+
+  function spawnBlight() {
+    const pt = randomCanopyPoint();
+    blights.push({
+      x: pt.x,
+      y: pt.y,
+      r: 14,
+      pulse: Math.random() * Math.PI * 2,
+      age: 0,
+    });
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        r: 3 + Math.random() * 4,
+        color,
+        life: 0,
+        maxLife: 0.6 + Math.random() * 0.5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 6,
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color) {
+    floatingTexts.push({ x, y, text, color, life: 0.9 });
+  }
+
+  // --- Geometry Helpers for Silk Loop ---
+  function segmentsIntersect(a, b, c, d) {
+    const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+    return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+  }
+
+  function pointInPolygon(pt, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x, yi = poly[i].y;
+      const xj = poly[j].x, yj = poly[j].y;
+      const intersect = yi > pt.y !== yj > pt.y && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function checkSilkLoop() {
+    if (trail.length < 12) return;
+    const n = trail.length;
+    const p1 = trail[n - 2];
+    const p2 = trail[n - 1];
+
+    // Check against older segments (skip last 8 to avoid adjacent false positives)
+    for (let i = 0; i < n - 10; i++) {
+      if (segmentsIntersect(p1, p2, trail[i], trail[i + 1])) {
+        const poly = trail.slice(i + 1);
+        harvestLoop(poly);
+        trail = trail.slice(-4);
+        return;
+      }
+    }
+  }
+
+  function harvestLoop(poly) {
+    const season = SEASONS[seasonIndex];
+    const caught = [];
+    for (let i = buds.length - 1; i >= 0; i--) {
+      if (pointInPolygon(buds[i], poly)) {
+        caught.push(buds[i]);
+        buds.splice(i, 1);
+      }
+    }
+
+    if (caught.length === 0) return;
+
+    const combo = caught.length;
+    const pts = combo * combo * 15;
+    score += pts;
+    totalBlooms += combo;
+    if (mode === "arcade") {
+      harmony = Math.min(100, harmony + combo * 3.5);
+    }
+
+    AudioEngine.playChime(combo);
+
+    let cx = 0, cy = 0;
+    for (const b of caught) {
+      cx += b.x;
+      cy += b.y;
+      spawnParticles(b.x, b.y, b.type === "dew" ? "#ffd166" : season.blossom, 10);
+    }
+    cx /= combo;
+    cy /= combo;
+
+    addFloatingText(cx, cy - 10, combo > 1 ? `+${pts} (${combo}x Bloom!)` : `+${pts}`, "#d95d67");
+    updateHUD();
+  }
+
+  function triggerSnipDash() {
+    if (state !== "playing" || bobbin.dashCooldown > 0) return;
+    bobbin.dashTimer = 0.18;
+    bobbin.dashCooldown = 0.45;
+    AudioEngine.playSnip();
+
+    // Cut nearby blights
+    const cutRadius = 72;
+    let cutCount = 0;
+    for (let i = blights.length - 1; i >= 0; i--) {
+      const bl = blights[i];
+      const dx = bl.x - bobbin.x;
+      const dy = bl.y - bobbin.y;
+      if (dx * dx + dy * dy <= cutRadius * cutRadius) {
+        blights.splice(i, 1);
+        spawnParticles(bl.x, bl.y, "#4a3f3b", 12);
+        cutCount++;
+      }
+    }
+
+    if (cutCount > 0) {
+      const pts = cutCount * 25;
+      score += pts;
+      addFloatingText(bobbin.x, bobbin.y - 16, `Snip! +${pts}`, "#5a8f69");
+      updateHUD();
+    }
+  }
+
+  // --- Lifecycle ---
+  function startGame(selectedMode) {
+    AudioEngine.init();
+    mode = selectedMode;
+    state = "playing";
+    score = 0;
+    totalBlooms = 0;
+    harmony = 100;
+    elapsed = 0;
+    seasonIndex = 0;
+
+    bobbin.x = width * 0.5;
+    bobbin.y = height * 0.52;
+    bobbin.vx = 0;
+    bobbin.vy = 0;
+    bobbin.dashTimer = 0;
+    bobbin.dashCooldown = 0;
+
+    pointer.x = bobbin.x;
+    pointer.y = bobbin.y;
+
+    trail = [{ x: bobbin.x, y: bobbin.y }];
+    buds = [];
+    blights = [];
+    particles = [];
+    floatingTexts = [];
+
+    for (let i = 0; i < 7; i++) spawnBud();
+
+    titleOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
+    gameoverOverlay.classList.add("hidden");
+    hud.classList.remove("hidden");
+
+    harmonyWrap.style.display = mode === "zen" ? "none" : "flex";
+    seasonPill.style.display = mode === "zen" ? "none" : "flex";
+    updateHUD();
+  }
+
+  function endGame(reason) {
+    state = "gameover";
+    if (score > bestScore) {
+      bestScore = score;
+      saveBestScore(bestScore);
+    }
+    finalScoreEl.textContent = String(score);
+    finalBestEl.textContent = String(bestScore);
+    finalBloomsEl.textContent = String(totalBlooms);
+    gameoverReasonEl.textContent = reason;
+    bestScoreDisplay.textContent = `Best Score: ${bestScore}`;
+
+    hud.classList.add("hidden");
+    gameoverOverlay.classList.remove("hidden");
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = String(score);
+    seasonVal.textContent = SEASONS[seasonIndex].name;
+    harmonyFill.style.width = `${Math.max(0, Math.min(100, harmony))}%`;
+  }
+
+  // --- Update Loop ---
+  let budSpawnTimer = 0;
+  let blightSpawnTimer = 0;
+
+  function update(dt) {
+    if (state !== "playing") return;
+
+    elapsed += dt;
+    if (mode === "arcade") {
+      seasonIndex = Math.floor(elapsed / 25) % SEASONS.length;
+    }
+
+    // Movement
+    let kx = 0, ky = 0;
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) kx -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) kx += 1;
+    if (keys.has("ArrowUp") || keys.has("KeyW")) ky -= 1;
+    if (keys.has("ArrowDown") || keys.has("KeyS")) ky += 1;
+
+    const speed = bobbin.dashTimer > 0 ? 640 : 340;
+    if (kx !== 0 || ky !== 0) {
+      const len = Math.hypot(kx, ky);
+      bobbin.vx = (kx / len) * speed;
+      bobbin.vy = (ky / len) * speed;
+      pointer.active = false;
+    } else if (pointer.active) {
+      const dx = pointer.x - bobbin.x;
+      const dy = pointer.y - bobbin.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 4) {
+        const move = Math.min(dist * 10, speed);
+        bobbin.vx = (dx / dist) * move;
+        bobbin.vy = (dy / dist) * move;
+      } else {
+        bobbin.vx *= 0.7;
+        bobbin.vy *= 0.7;
+      }
+    } else {
+      bobbin.vx *= 0.85;
+      bobbin.vy *= 0.85;
+    }
+
+    bobbin.x = Math.max(24, Math.min(width - 24, bobbin.x + bobbin.vx * dt));
+    bobbin.y = Math.max(60, Math.min(height - 24, bobbin.y + bobbin.vy * dt));
+    if (Math.hypot(bobbin.vx, bobbin.vy) > 15) {
+      bobbin.angle = Math.atan2(bobbin.vy, bobbin.vx);
+    }
+
+    if (bobbin.dashTimer > 0) bobbin.dashTimer -= dt;
+    if (bobbin.dashCooldown > 0) bobbin.dashCooldown -= dt;
+
+    // Trail
+    const last = trail[trail.length - 1];
+    if (!last || Math.hypot(bobbin.x - last.x, bobbin.y - last.y) >= 10) {
+      trail.push({ x: bobbin.x, y: bobbin.y });
+      if (trail.length > 75) trail.shift();
+      checkSilkLoop();
+    }
+
+    // Spawning
+    budSpawnTimer += dt;
+    if (budSpawnTimer >= 1.35 && buds.length < 12) {
+      budSpawnTimer = 0;
+      spawnBud();
+    }
+
+    if (mode === "arcade") {
+      blightSpawnTimer += dt;
+      const blightInterval = Math.max(1.8, 4.2 - elapsed * 0.025);
+      if (blightSpawnTimer >= blightInterval && blights.length < 6) {
+        blightSpawnTimer = 0;
+        spawnBlight();
+      }
+
+      // Blight drains harmony
+      if (blights.length > 0) {
+        harmony -= blights.length * 2.1 * dt;
+        updateHUD();
+        if (harmony <= 0) {
+          harmony = 0;
+          endGame("Blight knots overwhelmed the bonsai's harmony.");
+        }
+      }
+    }
+
+    // Pulse entities
+    for (const b of buds) {
+      b.pulse += dt * 3;
+      b.age += dt;
+    }
+    for (const bl of blights) {
+      bl.pulse += dt * 4.5;
+      bl.age += dt;
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 45 * dt;
+      p.rot += p.vrot * dt;
+    }
+
+    // Floating texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.life -= dt;
+      ft.y -= 28 * dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  // --- Rendering ---
+  function drawTerraceBackground() {
+    const skyColors = [
+      ["#f8f1e7", "#eadfd0"], // Spring
+      ["#eef5f0", "#dce8df"], // Summer
+      ["#f7ead9", "#e8d2bc"], // Autumn
+      ["#edf2f7", "#d8e2eb"], // Winter
+    ][seasonIndex];
+
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, skyColors[0]);
+    grad.addColorStop(1, skyColors[1]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Distant misty hills
+    ctx.save();
+    ctx.fillStyle = "rgba(110, 125, 118, 0.14)";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.72);
+    ctx.quadraticCurveTo(width * 0.22, height * 0.54, width * 0.48, height * 0.66);
+    ctx.quadraticCurveTo(width * 0.75, height * 0.52, width, height * 0.68);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(90, 108, 98, 0.12)";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.78);
+    ctx.quadraticCurveTo(width * 0.35, height * 0.64, width * 0.65, height * 0.74);
+    ctx.quadraticCurveTo(width * 0.85, height * 0.66, width, height * 0.76);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wooden Terrace Deck
+    const deckY = height * 0.84;
+    const deckGrad = ctx.createLinearGradient(0, deckY, 0, height);
+    deckGrad.addColorStop(0, "#b98d64");
+    deckGrad.addColorStop(0.25, "#a3764f");
+    deckGrad.addColorStop(1, "#7d5536");
+    ctx.fillStyle = deckGrad;
+    ctx.fillRect(0, deckY, width, height - deckY);
+
+    // Terrace edge beam & plank lines
+    ctx.fillStyle = "#8c613e";
+    ctx.fillRect(0, deckY, width, 6);
+    ctx.strokeStyle = "rgba(54, 34, 18, 0.18)";
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i <= 4; i++) {
+      const py = deckY + ((height - deckY) * i) / 4;
+      ctx.beginPath();
+      ctx.moveTo(0, py);
+      ctx.lineTo(width, py);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCompanionTrees() {
+    const deckY = height * 0.84;
+    const scale = Math.min(width, height) * 0.0012;
+    const season = SEASONS[seasonIndex];
+
+    // Left small bonsai in celadon round pot
+    const lx = width * 0.16;
+    const ly = deckY + 12 * scale;
+    ctx.save();
+    ctx.fillStyle = "#6c9a8b";
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, 36 * scale, 16 * scale, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#557d70";
+    ctx.fillRect(lx - 38 * scale, ly - 5 * scale, 76 * scale, 6 * scale);
+
+    ctx.strokeStyle = "#3b2f2a";
+    ctx.lineWidth = 8 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - 4 * scale);
+    ctx.quadraticCurveTo(lx - 14 * scale, ly - 40 * scale, lx + 6 * scale, ly - 75 * scale);
+    ctx.stroke();
+
+    ctx.fillStyle = season.foliage;
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.ellipse(lx + 6 * scale, ly - 80 * scale, 34 * scale, 22 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Right small moss/pine accent in terracotta pot + stone lantern
+    const rx = width * 0.84;
+    const ry = deckY + 14 * scale;
+    ctx.save();
+    ctx.fillStyle = "#b5654b";
+    ctx.beginPath();
+    ctx.moveTo(rx - 28 * scale, ry - 4 * scale);
+    ctx.lineTo(rx + 28 * scale, ry - 4 * scale);
+    ctx.lineTo(rx + 20 * scale, ry + 20 * scale);
+    ctx.lineTo(rx - 20 * scale, ry + 20 * scale);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = season.foliage;
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 12 * scale, 26 * scale, 16 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBonsai() {
+    const cx = width * 0.5;
+    const baseY = height * 0.82;
+    const scale = Math.min(width, height) * 0.0012;
+    const season = SEASONS[seasonIndex];
+
+    // Wooden Display Stand
+    ctx.save();
+    ctx.fillStyle = "#5c3d28";
+    ctx.fillRect(cx - 128 * scale, baseY + 50 * scale, 256 * scale, 10 * scale);
+    ctx.fillRect(cx - 108 * scale, baseY + 60 * scale, 16 * scale, 12 * scale);
+    ctx.fillRect(cx + 92 * scale, baseY + 60 * scale, 16 * scale, 12 * scale);
+
+    // Ceramic Pot
+    ctx.fillStyle = "#4b3e37";
+    ctx.beginPath();
+    ctx.moveTo(cx - 105 * scale, baseY);
+    ctx.lineTo(cx + 105 * scale, baseY);
+    ctx.lineTo(cx + 80 * scale, baseY + 52 * scale);
+    ctx.lineTo(cx - 80 * scale, baseY + 52 * scale);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#362c27";
+    ctx.fillRect(cx - 114 * scale, baseY - 10 * scale, 228 * scale, 14 * scale);
+
+    // Trunk & Branches (ink-wash style)
+    ctx.strokeStyle = "#3b2f2a";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.lineWidth = 26 * scale;
+    ctx.beginPath();
+    ctx.moveTo(cx, baseY - 6 * scale);
+    ctx.bezierCurveTo(cx - 25 * scale, baseY - 90 * scale, cx + 35 * scale, baseY - 170 * scale, cx, baseY - 260 * scale);
+    ctx.stroke();
+
+    // Left & Right main limbs
+    const limbs = [
+      [cx - 8 * scale, baseY - 170 * scale, cx - 190 * scale, baseY - 250 * scale, 12 * scale],
+      [cx - 4 * scale, baseY - 220 * scale, cx - 95 * scale, baseY - 350 * scale, 10 * scale],
+      [cx, baseY - 250 * scale, cx + 15 * scale, baseY - 390 * scale, 10 * scale],
+      [cx + 10 * scale, baseY - 200 * scale, cx + 135 * scale, baseY - 320 * scale, 11 * scale],
+      [cx + 15 * scale, baseY - 150 * scale, cx + 210 * scale, baseY - 230 * scale, 9 * scale],
+    ];
+    for (const [x1, y1, x2, y2, lw] of limbs) {
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo((x1 + x2) * 0.5, y1 - 35 * scale, x2, y2);
+      ctx.stroke();
+    }
+
+    // Foliage pads
+    for (const pad of branchTips) {
+      ctx.fillStyle = season.foliage;
+      ctx.globalAlpha = 0.24;
+      ctx.beginPath();
+      ctx.ellipse(pad.x, pad.y, pad.r, pad.r * 0.68, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawEntities() {
+    const season = SEASONS[seasonIndex];
+
+    // Buds & Dewdrops
+    for (const b of buds) {
+      const s = 1 + Math.sin(b.pulse) * 0.1;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(s, s);
+      if (b.type === "dew") {
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(-3, -3, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = season.blossom;
+        for (let i = 0; i < 5; i++) {
+          const a = (i * Math.PI * 2) / 5;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * 6, Math.sin(a) * 6, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = season.blossomCore;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Blights
+    for (const bl of blights) {
+      const s = 1 + Math.sin(bl.pulse) * 0.12;
+      ctx.save();
+      ctx.translate(bl.x, bl.y);
+      ctx.scale(s, s);
+      ctx.strokeStyle = "#3b2f2f";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + bl.age * 1.5;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * bl.r, Math.sin(a) * bl.r);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#2b2121";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawSilkAndBobbin() {
+    const season = SEASONS[seasonIndex];
+
+    // Silk trail
+    if (trail.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = season.silk;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(trail[0].x, trail[0].y);
+      for (let i = 1; i < trail.length; i++) {
+        ctx.lineTo(trail[i].x, trail[i].y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Snip-dash aura
+    if (bobbin.dashTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = bobbin.dashTimer / 0.18;
+      ctx.beginPath();
+      ctx.arc(bobbin.x, bobbin.y, 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Wooden Bobbin
+    ctx.save();
+    ctx.translate(bobbin.x, bobbin.y);
+    ctx.rotate(bobbin.angle);
+
+    // Silk core
+    ctx.fillStyle = season.silk;
+    ctx.fillRect(-8, -7, 16, 14);
+
+    // Wooden flanges
+    ctx.fillStyle = "#8d5b3e";
+    ctx.fillRect(-11, -10, 4, 20);
+    ctx.fillRect(7, -10, 4, 20);
+
+    ctx.restore();
+  }
+
+  function drawParticlesAndText() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = 1 - p.life / p.maxLife;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.r, p.r * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const ft of floatingTexts) {
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, width, height);
+    drawTerraceBackground();
+    drawCompanionTrees();
+    drawBonsai();
+    drawEntities();
+    if (state === "playing" || state === "paused") {
+      drawSilkAndBobbin();
+    }
+    drawParticlesAndText();
+  }
+
+  // --- Main Loop ---
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // --- Event Listeners ---
+  window.addEventListener("resize", resize);
+
+  canvas.addEventListener("pointermove", (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.active = true;
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    AudioEngine.init();
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.active = true;
+    triggerSnipDash();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (e.code === "Space") {
+      e.preventDefault();
+      AudioEngine.init();
+      triggerSnipDash();
+    } else if (e.code === "Escape" && (state === "playing" || state === "paused")) {
+      togglePause();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  function togglePause() {
+    if (state === "playing") {
+      state = "paused";
+      pauseOverlay.classList.remove("hidden");
+    } else if (state === "paused") {
+      state = "playing";
+      pauseOverlay.classList.add("hidden");
+    }
+  }
+
+  muteBtn.addEventListener("click", () => {
+    AudioEngine.muted = !AudioEngine.muted;
+    muteBtn.textContent = AudioEngine.muted ? "🔇" : "🔊";
+  });
+
+  pauseBtn.addEventListener("click", togglePause);
+  startArcadeBtn.addEventListener("click", () => startGame("arcade"));
+  startZenBtn.addEventListener("click", () => startGame("zen"));
+  resumeBtn.addEventListener("click", togglePause);
+  restartBtn.addEventListener("click", () => startGame(mode));
+  playAgainBtn.addEventListener("click", () => startGame(mode));
+
+  function showMenu() {
+    state = "title";
+    hud.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
+    gameoverOverlay.classList.add("hidden");
+    titleOverlay.classList.remove("hidden");
+  }
+
+  menuBtn.addEventListener("click", showMenu);
+  gameoverMenuBtn.addEventListener("click", showMenu);
+
+  // --- Init ---
+  bestScoreDisplay.textContent = `Best Score: ${bestScore}`;
+  resize();
+  requestAnimationFrame(loop);
+})();

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bonsai Bobbin</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Bonsai Bobbin Game Canvas"></canvas>
+
+    <!-- Top HUD -->
+    <header id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span class="stat-label">Score</span>
+          <span id="score-val" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill" id="season-pill">
+          <span class="stat-label">Season</span>
+          <span id="season-val" class="stat-value">Spring</span>
+        </div>
+      </div>
+
+      <div class="hud-center" id="harmony-wrap">
+        <span class="stat-label">Harmony</span>
+        <div class="harmony-bar">
+          <div id="harmony-fill" class="harmony-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="mute-btn" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="pause-btn" class="icon-btn" title="Pause" aria-label="Pause">⏸</button>
+      </div>
+    </header>
+
+    <!-- Title / Mode Select Overlay -->
+    <section id="title-overlay" class="overlay">
+      <div class="card">
+        <div class="emblem">🧵🌸</div>
+        <h1>Bonsai Bobbin</h1>
+        <p class="subtitle">Weave silk loops to bloom blossoms. Snip-dash through blight knots.</p>
+
+        <div class="controls-guide">
+          <div><strong>Move:</strong> Mouse / Touch or WASD / Arrows</div>
+          <div><strong>Weave Loop:</strong> Circle buds with your silk thread to bloom them</div>
+          <div><strong>Snip-Dash:</strong> Click / Spacebar to cut blight knots</div>
+        </div>
+
+        <div class="mode-buttons">
+          <button id="start-arcade-btn" class="btn primary">Play Seasons (Arcade)</button>
+          <button id="start-zen-btn" class="btn secondary">Zen Garden (Relax)</button>
+        </div>
+
+        <div class="best-score" id="best-score-display">Best Score: 0</div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pause-overlay" class="overlay hidden">
+      <div class="card compact">
+        <h2>Paused</h2>
+        <div class="mode-buttons">
+          <button id="resume-btn" class="btn primary">Resume</button>
+          <button id="restart-btn" class="btn secondary">Restart</button>
+          <button id="menu-btn" class="btn ghost">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="gameover-overlay" class="overlay hidden">
+      <div class="card compact">
+        <h2>Winter Rest</h2>
+        <p class="subtitle" id="gameover-reason">The bonsai awaits the next spring.</p>
+        <div class="final-stats">
+          <div><span>Final Score</span><strong id="final-score">0</strong></div>
+          <div><span>Best Score</span><strong id="final-best">0</strong></div>
+          <div><span>Blossoms</span><strong id="final-blooms">0</strong></div>
+        </div>
+        <div class="mode-buttons">
+          <button id="play-again-btn" class="btn primary">Play Again</button>
+          <button id="gameover-menu-btn" class="btn ghost">Main Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="game.js" defer></script>
+</body>
+</html>
