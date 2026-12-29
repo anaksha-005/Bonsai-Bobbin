@@ -686,8 +686,19 @@
         if (achievements[seamCombo]) {
           addFloatingText(width * 0.5, height * 0.19, `Achievement: ${achievements[seamCombo]}!`, "#d95d67");
         }
+        if (mode === "arcade" && seasonIndex < 2 && patternIndex + 1 >= 4) {
+          seasonIndex = 2;
+          patternIndex = 4;
+          computeBumpers();
+          buildSeamPattern(patternIndex);
+          thread = Math.min(100, thread + 35);
+          harmony = Math.min(100, harmony + 25);
+          addFloatingText(width * 0.5, height * 0.18, "Level 2: Autumn Arrives!", "#5a8f69");
+          updateHUD();
+          return;
+        }
         if (mode === "arcade" && patternIndex + 1 >= SEAM_TEMPLATES.length) {
-          endGame("All seam patterns woven before your spool ran dry!", true);
+          endGame("All levels mastered before your spool ran dry!", true);
           return;
         }
         patternIndex = (patternIndex + 1) % SEAM_TEMPLATES.length;
