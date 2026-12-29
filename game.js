@@ -21,11 +21,15 @@
 
   const titleOverlay = document.getElementById("title-overlay");
   const pauseOverlay = document.getElementById("pause-overlay");
+  const levelCompleteOverlay = document.getElementById("level-complete-overlay");
   const gameoverOverlay = document.getElementById("gameover-overlay");
 
   const startArcadeBtn = document.getElementById("start-arcade-btn");
   const startZenBtn = document.getElementById("start-zen-btn");
   const levelPills = document.querySelectorAll(".level-pill");
+  const levelOneScoreEl = document.getElementById("level-one-score");
+  const nextLevelBtn = document.getElementById("next-level-btn");
+  const replayLevelBtn = document.getElementById("replay-level-btn");
   const resumeBtn = document.getElementById("resume-btn");
   const restartBtn = document.getElementById("restart-btn");
   const pauseMuteBtn = document.getElementById("pause-mute-btn");
@@ -121,7 +125,7 @@
   let dpr = 1;
 
   let mode = "arcade"; // "arcade" | "zen"
-  let state = "title"; // "title" | "playing" | "paused" | "gameover"
+  let state = "title"; // "title" | "playing" | "paused" | "levelcomplete" | "gameover"
   let score = 0;
   let bestScore = loadBestScore();
   let totalBlooms = 0;
@@ -444,6 +448,7 @@
 
     titleOverlay.classList.add("hidden");
     pauseOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
     hudHint.classList.remove("hidden");
@@ -691,15 +696,11 @@
           addFloatingText(width * 0.5, height * 0.19, `Achievement: ${achievements[seamCombo]}!`, "#d95d67");
         }
         if (mode === "arcade" && seasonIndex < 2 && patternsCompletedInLevel >= 4) {
-          seasonIndex = 2;
-          patternsCompletedInLevel = 0;
-          patternIndex = 0;
-          computeBumpers();
-          buildSeamPattern(patternIndex);
-          thread = Math.min(100, thread + 35);
-          harmony = Math.min(100, harmony + 25);
-          addFloatingText(width * 0.5, height * 0.18, "Level 2: Autumn Arrives!", "#5a8f69");
-          updateHUD();
+          state = "levelcomplete";
+          levelOneScoreEl.textContent = String(score);
+          hud.classList.add("hidden");
+          hudHint.classList.add("hidden");
+          levelCompleteOverlay.classList.remove("hidden");
           return;
         }
         if (mode === "arcade" && seasonIndex >= 2 && patternsCompletedInLevel >= 6) {
@@ -1308,6 +1309,29 @@
   });
   startArcadeBtn.addEventListener("click", () => startGame("arcade"));
   startZenBtn.addEventListener("click", () => startGame("zen"));
+  nextLevelBtn.addEventListener("click", () => {
+    seasonIndex = 2;
+    elapsed = (2 - selectedStartSeason + SEASONS.length) % SEASONS.length * 25;
+    patternsCompletedInLevel = 0;
+    patternIndex = 0;
+    computeBumpers();
+    buildSeamPattern(patternIndex);
+    thread = Math.min(100, thread + 35);
+    harmony = Math.min(100, harmony + 25);
+    addFloatingText(width * 0.5, height * 0.18, "Level 2: Autumn Arrives!", "#5a8f69");
+    levelCompleteOverlay.classList.add("hidden");
+    hud.classList.remove("hidden");
+    hudHint.classList.remove("hidden");
+    state = "playing";
+    updateHUD();
+  });
+  replayLevelBtn.addEventListener("click", () => {
+    selectedStartSeason = 0;
+    levelPills.forEach((pill) => {
+      pill.classList.toggle("active", pill.dataset.season === "0");
+    });
+    startGame("arcade");
+  });
   resumeBtn.addEventListener("click", togglePause);
   restartBtn.addEventListener("click", () => startGame(mode));
   playAgainBtn.addEventListener("click", () => startGame(mode));
@@ -1317,6 +1341,7 @@
     hud.classList.add("hidden");
     hudHint.classList.add("hidden");
     pauseOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     titleOverlay.classList.remove("hidden");
   }
