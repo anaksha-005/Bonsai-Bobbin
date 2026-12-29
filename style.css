@@ -248,9 +248,23 @@ h2 {
   border-radius: 12px;
   padding: 12px 14px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: var(--ink);
   margin-bottom: 20px;
+}
+
+.steps-list {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.steps-list code {
+  background: rgba(44, 38, 35, 0.08);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
 }
 
 .mode-buttons {
