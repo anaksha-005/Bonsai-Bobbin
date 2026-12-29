@@ -6,6 +6,7 @@
   const ctx = canvas.getContext("2d");
 
   const hud = document.getElementById("hud");
+  const hudHint = document.getElementById("hud-hint");
   const scoreVal = document.getElementById("score-val");
   const seasonVal = document.getElementById("season-val");
   const seasonPill = document.getElementById("season-pill");
@@ -430,6 +431,7 @@
     pauseOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     hud.classList.remove("hidden");
+    hudHint.classList.remove("hidden");
 
     harmonyWrap.style.display = mode === "zen" ? "none" : "flex";
     threadWrap.style.display = mode === "zen" ? "none" : "flex";
@@ -450,6 +452,7 @@
     bestScoreDisplay.textContent = `Best Score: ${bestScore}`;
 
     hud.classList.add("hidden");
+    hudHint.classList.add("hidden");
     gameoverOverlay.classList.remove("hidden");
   }
 
@@ -1221,6 +1224,7 @@
   function showMenu() {
     state = "title";
     hud.classList.add("hidden");
+    hudHint.classList.add("hidden");
     pauseOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     titleOverlay.classList.remove("hidden");
