@@ -35,6 +35,7 @@
   const finalScoreEl = document.getElementById("final-score");
   const finalBestEl = document.getElementById("final-best");
   const finalBloomsEl = document.getElementById("final-blooms");
+  const gameoverTitleEl = document.getElementById("gameover-title");
   const gameoverReasonEl = document.getElementById("gameover-reason");
 
   // --- Safe Storage ---
@@ -439,12 +440,13 @@
     updateHUD();
   }
 
-  function endGame(reason) {
+  function endGame(reason, isVictory = false) {
     state = "gameover";
     if (score > bestScore) {
       bestScore = score;
       saveBestScore(bestScore);
     }
+    gameoverTitleEl.textContent = isVictory ? "Terrace Mastered!" : "Winter Rest";
     finalScoreEl.textContent = String(score);
     finalBestEl.textContent = String(bestScore);
     finalBloomsEl.textContent = String(totalBlooms);
@@ -631,6 +633,10 @@
         thread = Math.min(100, thread + 18);
         if (mode === "arcade") harmony = Math.min(100, harmony + 15);
         addFloatingText(width * 0.5, height * 0.25, `${tpl.name} Complete! +100`, "#d49b38");
+        if (mode === "arcade" && patternIndex + 1 >= SEAM_TEMPLATES.length) {
+          endGame("All seam patterns woven before your spool ran dry!", true);
+          return;
+        }
         patternIndex = (patternIndex + 1) % SEAM_TEMPLATES.length;
         buildSeamPattern(patternIndex);
       }
