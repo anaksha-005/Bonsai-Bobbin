@@ -28,6 +28,7 @@
   const levelPills = document.querySelectorAll(".level-pill");
   const resumeBtn = document.getElementById("resume-btn");
   const restartBtn = document.getElementById("restart-btn");
+  const pauseMuteBtn = document.getElementById("pause-mute-btn");
   const menuBtn = document.getElementById("menu-btn");
   const playAgainBtn = document.getElementById("play-again-btn");
   const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
@@ -1265,10 +1266,14 @@
     }
   }
 
-  muteBtn.addEventListener("click", () => {
+  function toggleMute() {
     AudioEngine.muted = !AudioEngine.muted;
     muteBtn.textContent = AudioEngine.muted ? "🔇" : "🔊";
-  });
+    pauseMuteBtn.textContent = AudioEngine.muted ? "Sound: Off" : "Sound: On";
+  }
+
+  muteBtn.addEventListener("click", toggleMute);
+  pauseMuteBtn.addEventListener("click", toggleMute);
 
   pauseBtn.addEventListener("click", togglePause);
   levelPills.forEach((pill) => {
