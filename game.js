@@ -163,6 +163,7 @@
     { name: "Terrace Weave", pts: [[-0.26, -0.14], [-0.12, 0.08], [0, -0.2], [0.12, 0.08], [0.26, -0.14], [0.18, 0.14], [-0.18, 0.14]] },
   ];
   let patternIndex = 0;
+  let seamCombo = 0;
   let seamNodes = []; // {x, y, stitched}
 
   // --- Input ---
@@ -435,6 +436,7 @@
       for (let i = 0; i < 3; i++) spawnBlight();
     }
     patternIndex = seasonIndex >= 2 ? 4 : 0;
+    seamCombo = 0;
     buildSeamPattern(patternIndex);
 
     titleOverlay.classList.add("hidden");
@@ -660,10 +662,23 @@
       spawnParticles(nextNode.x, nextNode.y, "#ffd166", 8);
       if (seamNodes.every((n) => n.stitched)) {
         const tpl = SEAM_TEMPLATES[patternIndex % SEAM_TEMPLATES.length];
-        score += 100;
+        seamCombo += 1;
+        const seamBonus = 100 * seamCombo;
+        score += seamBonus;
         thread = Math.min(100, thread + 18);
         if (mode === "arcade") harmony = Math.min(100, harmony + 15);
-        addFloatingText(width * 0.5, height * 0.25, `${tpl.name} Complete! +100`, "#d49b38");
+        AudioEngine.playChime(Math.min(4, seamCombo + 1));
+        spawnParticles(width * 0.5, height * 0.35, "#ffd166", 18);
+        addFloatingText(
+          width * 0.5,
+          height * 0.25,
+          seamCombo > 1 ? `${tpl.name} Complete! +${seamBonus} (${seamCombo}x Combo!)` : `${tpl.name} Complete! +${seamBonus}`,
+          "#d49b38"
+        );
+        const achievements = { 2: "Silk Apprentice", 4: "Master Weaver", 6: "Bonsai Artisan" };
+        if (achievements[seamCombo]) {
+          addFloatingText(width * 0.5, height * 0.19, `Achievement: ${achievements[seamCombo]}!`, "#d95d67");
+        }
         if (mode === "arcade" && patternIndex + 1 >= SEAM_TEMPLATES.length) {
           endGame("All seam patterns woven before your spool ran dry!", true);
           return;
