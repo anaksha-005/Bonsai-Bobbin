@@ -404,6 +404,7 @@
     thread = 100;
     elapsed = 0;
     seasonIndex = selectedStartSeason;
+    computeBumpers();
 
     bobbin.x = width * 0.5;
     bobbin.y = height * 0.52;
