@@ -20,6 +20,7 @@
 
   const startArcadeBtn = document.getElementById("start-arcade-btn");
   const startZenBtn = document.getElementById("start-zen-btn");
+  const levelPills = document.querySelectorAll(".level-pill");
   const resumeBtn = document.getElementById("resume-btn");
   const restartBtn = document.getElementById("restart-btn");
   const menuBtn = document.getElementById("menu-btn");
@@ -120,6 +121,7 @@
   let harmony = 100;
   let elapsed = 0;
   let seasonIndex = 0;
+  let selectedStartSeason = 0;
 
   // --- Entities ---
   const bobbin = {
@@ -331,7 +333,7 @@
     totalBlooms = 0;
     harmony = 100;
     elapsed = 0;
-    seasonIndex = 0;
+    seasonIndex = selectedStartSeason;
 
     bobbin.x = width * 0.5;
     bobbin.y = height * 0.52;
@@ -392,7 +394,7 @@
 
     elapsed += dt;
     if (mode === "arcade") {
-      seasonIndex = Math.floor(elapsed / 25) % SEASONS.length;
+      seasonIndex = (selectedStartSeason + Math.floor(elapsed / 25)) % SEASONS.length;
     }
 
     // Movement
@@ -879,6 +881,14 @@
   });
 
   pauseBtn.addEventListener("click", togglePause);
+  levelPills.forEach((pill) => {
+    pill.addEventListener("click", () => {
+      levelPills.forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      selectedStartSeason = parseInt(pill.dataset.season || "0", 10) || 0;
+      seasonIndex = selectedStartSeason;
+    });
+  });
   startArcadeBtn.addEventListener("click", () => startGame("arcade"));
   startZenBtn.addEventListener("click", () => startGame("zen"));
   resumeBtn.addEventListener("click", togglePause);
